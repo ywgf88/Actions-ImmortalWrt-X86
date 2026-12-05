@@ -47,51 +47,11 @@ if [ -d feeds/luci/collections ]; then
 fi
 # 6) 时区设为中国标准时间
 sed -i "s/timezone='GMT0'/timezone='CST-8'/" package/base-files/files/bin/config_generate
-# 7) PassWall2 依赖修正
-#    ImmortalWrt 25.12 的 feeds 里：
-#      - 没有 lyaml（上游已不再提供），metadata 扫描会判为 "which does not exist"，
-#        make defconfig 会把 luci-app-passwall2 整包清掉
-#      - v2ray-geoip / v2ray-geosite 已合并为 v2ray-geodata
-python3 - <<'PY'
-import pathlib
-path = 'package/luci-app-passwall2/Makefile'
-f = pathlib.Path(path)
-if not f.is_file():
-    print('::warning::%s 不存在，跳过依赖修正' % path)
-else:
-    lines = f.read_text().splitlines(keepends=True)
-    out, i, done = [], 0, False
-    while i < len(lines):
-        line = lines[i]
-        if not done and line.lstrip().startswith('LUCI_DEPENDS:='):
-            indent = line[:len(line) - len(line.lstrip())]
-            block = [line.rstrip('\n')]
-            while block[-1].rstrip().endswith('\\') and i + 1 < len(lines):
-                i += 1
-                block.append(lines[i].rstrip('\n'))
-            joined = ' '.join(b.rstrip('\\').strip() for b in block)
-            if joined.startswith('LUCI_DEPENDS:='):
-                joined = joined[len('LUCI_DEPENDS:='):]
-            if '+lyaml' in joined:
-                joined = joined.replace('+lyaml ', '').replace(' +lyaml', '')
-            if '+v2ray-geoip' in joined or '+v2ray-geosite' in joined:
-                joined = joined.replace('+v2ray-geoip', '+v2ray-geodata')
-                joined = joined.replace('+v2ray-geosite', '')
-            joined = ' '.join(joined.split())
-            out.append(indent + 'LUCI_DEPENDS:=' + joined + '\n')
-            done = True
-            i += 1
-            continue
-        out.append(line)
-        i += 1
-    f.write_text(''.join(out))
-    print('passwall2: LYAML/geoip 依赖已修正 -> %s' % joined)
-PY
-# 8) uci-defaults 脚本需要可执行权限（files/ 里的权限会被原样打包进镜像）
+# 7) uci-defaults 脚本需要可执行权限（files/ 里的权限会被原样打包进镜像）
 if [ -d files/etc/uci-defaults ]; then
   chmod +x files/etc/uci-defaults/* 2>/dev/null || true
 fi
-# 9) 修补上游 nginx 包的 CONFIGURE_ARGS 写法
+# 8) 修补上游 nginx 包的 CONFIGURE_ARGS 写法
 #    feeds/packages/net/nginx 在 2026-11-11 把
 #      CONFIGURE_ARGS =  ...
 #    误写成了

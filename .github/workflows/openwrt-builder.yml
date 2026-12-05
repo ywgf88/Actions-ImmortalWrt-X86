@@ -154,7 +154,6 @@ jobs:
         miss=0
         for p in luci-app-run luci-theme-aurora \
                  luci-app-partexp luci-theme-argon luci-theme-vantage \
-                 luci-app-passwall2 clashoo luci-app-clashoo \
                  docker dockerd luci-app-dockerman luci-app-diskman \
                  honk luci-app-honk tower luci-app-tower \
                  v2ray-geoip v2ray-geosite; do
@@ -175,6 +174,13 @@ jobs:
           echo "::error::共 $miss 个必需包未选中，停止编译"
           exit 1
         fi
+        # 已移出的 PassWall2 / Clashoo 不应被 defconfig 选回（避免三套流量接管重现）
+        if grep -qE '^CONFIG_PACKAGE_(luci-app-passwall2|clashoo|luci-app-clashoo)=[ym]' .config; then
+          echo "::error::PassWall2 / Clashoo 已被 defconfig 选回，请检查依赖链"
+          grep -E '^CONFIG_PACKAGE_(luci-app-passwall2|clashoo|luci-app-clashoo)' .config || true
+          exit 1
+        fi
+        echo "OK  PassWall2 / Clashoo 均未进入编译列表"
         # honk 的 CO-RE eBPF 必须有内核 BTF；GitHub Actions 自编译不是 BUILDBOT，
         # config/Config-kernel.in 里 BTF 默认 n、REDUCED 默认 y，漏了会编出起不来的固件。
         grep -q '^CONFIG_KERNEL_DEBUG_INFO_BTF=y' .config \
@@ -292,13 +298,14 @@ jobs:
           echo "ImmortalWrt 25.12.2 · x86_64 · 默认 IPv4"
           echo ""
           echo "rootfs 分区 1024MiB；默认 LAN 192.168.100.1"
-          echo "插件：luci-app-run / luci-theme-aurora / luci-app-partexp / Clashoo"
-          echo "      PassWall2（核心 xray） / Dockerman / DiskMan"
-          echo "      Honk（eBPF 透明代理，内核已开 DEBUG_INFO_BTF）"
+          echo "插件：luci-app-run / luci-theme-aurora / luci-app-partexp"
+          echo "      Dockerman / DiskMan"
+          echo "      Honk（eBPF 透明代理，内核已开 DEBUG_INFO_BTF，唯一流量接管）"
           echo "      Tower（订阅与规则配置工作台）"
           echo "已移除：luci-app-quickfile 与 luci-app-ssr-plus（二者会把 Rust 版组件拉进构建，"
           echo "        触发 host rustc 编译；上游 ci-llvm 下载链接已 404，故不再包含）"
-          echo "注意：PassWall2 / Clashoo / Honk 三套流量接管运行时只能启用其中一个"
+          echo "        2026-12-05 起 PassWall2 / Clashoo 也一并移出：二者与 Honk 争抢"
+          echo "        nftables 规则与 9090 端口，本固件以 Honk 为唯一流量接管"
           echo "主题：Argon（默认）+ Vantage + Aurora"
         } > release.txt
         echo "status=success" >> $GITHUB_OUTPUT
